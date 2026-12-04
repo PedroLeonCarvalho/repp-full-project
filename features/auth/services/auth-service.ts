@@ -34,6 +34,8 @@ export class AuthServiceError extends Error {
       | "INVALID_CREDENTIALS"
       | "UNAUTHORIZED"
       | "VALIDATION_ERROR"
+      | "RATE_LIMITED"
+      | "INVALID_RESET_TOKEN"
   ) {
     super(message);
     this.name = "AuthServiceError";
@@ -75,6 +77,9 @@ export async function verifySessionToken(
       customerId: payload.customerId as string,
       email: payload.email as string,
       stageName: payload.stageName as string,
+      // Tokens issued before sessionVersion existed count as version 0.
+      sessionVersion:
+        typeof payload.sessionVersion === "number" ? payload.sessionVersion : 0,
     };
   } catch {
     return null;
@@ -103,7 +108,21 @@ export async function getSession(): Promise<SessionPayload | null> {
   if (!sessionCookie?.value) {
     return null;
   }
-  return verifySessionToken(sessionCookie.value);
+  const session = await verifySessionToken(sessionCookie.value);
+  if (!session) {
+    return null;
+  }
+
+  // Reject sessions revoked by a password reset (or account removal).
+  const [row] = await db
+    .select({ sessionVersion: customers.sessionVersion })
+    .from(customers)
+    .where(eq(customers.id, session.customerId))
+    .limit(1);
+  if (!row || row.sessionVersion !== session.sessionVersion) {
+    return null;
+  }
+  return session;
 }
 
 export async function requireAuthCustomerId(): Promise<string> {
@@ -187,6 +206,7 @@ export async function registerCustomer(
     customerId: created.id,
     email: created.email,
     stageName: created.stageName,
+    sessionVersion: created.sessionVersion,
   };
 
   const token = await createSessionToken(sessionPayload);
@@ -241,6 +261,7 @@ export async function loginCustomer(
     customerId: customer.id,
     email: customer.email,
     stageName: customer.stageName,
+    sessionVersion: customer.sessionVersion,
   };
 
   const token = await createSessionToken(sessionPayload);

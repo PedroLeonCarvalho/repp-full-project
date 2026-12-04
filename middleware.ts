@@ -10,7 +10,7 @@ function getAuthSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-const PUBLIC_PATHS = ["/login", "/register", "/s"];
+const PUBLIC_PATHS = ["/login", "/register", "/s", "/forgot-password", "/reset-password"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

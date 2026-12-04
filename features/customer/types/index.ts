@@ -32,4 +32,6 @@ export interface SessionPayload {
   customerId: string;
   email: string;
   stageName: string;
+  /** Must match customers.session_version, or the session is revoked. */
+  sessionVersion: number;
 }
