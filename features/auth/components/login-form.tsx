@@ -92,6 +92,14 @@ export function LoginForm() {
             className="w-full rounded-xl bg-zinc-800/80 px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 border border-zinc-700/60 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition-all"
           />
         </div>
+          <div className="mt-1.5 text-right">
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-zinc-400 hover:text-emerald-400 transition-colors"
+            >
+              Esqueceu a senha?
+            </Link>
+          </div>
 
         {/* Submit */}
         <button
