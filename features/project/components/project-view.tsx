@@ -109,16 +109,20 @@ export function ProjectView() {
   }, [loadConcertsForProject]);
 
   const handleToggleExpand = (id: string) => {
+    // Side effects (loading concerts) must not run inside the state updater:
+    // React may call updaters during render, which triggers Server Action
+    // responses mid-render and the "Cannot update a component (Router)" error.
+    const willExpand = !expandedIds.has(id);
     setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
       } else {
         next.add(id);
-        void loadConcertsForProject(id);
       }
       return next;
     });
+    if (willExpand) void loadConcertsForProject(id);
   };
 
   // Project CRUD
