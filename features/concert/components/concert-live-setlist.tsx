@@ -3,6 +3,7 @@
 import { CifraClubSearchButton } from "@/features/music/components/cifraclub-search-button";
 import { SpotifySearchButton } from "@/features/music/components/spotify-search-button";
 import { useEffect, useRef, useState } from "react";
+import { readThrough } from "@/lib/offline/read-through";
 import type { ConcertWithSetlist, SetlistItem } from "../types";
 import {
   addMusicsToSetlistAction,
@@ -138,8 +139,8 @@ export function ConcertLiveSetlist({
     async function load() {
       setIsLoading(true);
       const [concertRes, musicsRes] = await Promise.all([
-        getConcertByIdAction(concertId),
-        listMusicsAction(),
+        readThrough(`concert:${concertId}`, () => getConcertByIdAction(concertId)),
+        readThrough("musics:{}", () => listMusicsAction()),
       ]);
 
       if (!isCancelled) {

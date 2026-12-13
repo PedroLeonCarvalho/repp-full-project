@@ -10,7 +10,7 @@ utilizando Next.js, mantendo frontend e backend no mesmo projeto.
 
 A arquitetura deverá priorizar simplicidade, separação de
 responsabilidades, TypeScript strict, baixo acoplamento, facilidade de
-evolução, abordagem mobile-first, compatibilidade futura com PWA e
+evolução, abordagem mobile-first, funcionamento como PWA (seção 16) e
 ausência de abstrações prematuras.
 
 ## 2. Stack técnica
@@ -26,6 +26,10 @@ ausência de abstrações prematuras.
 -   shadcn/ui quando apropriado
 -   Vercel
 -   Git/GitHub
+-   `jose` (JWT) e `bcryptjs` (hash de senha) para autenticação
+-   Resend, via API REST sem SDK, para e-mails transacionais
+-   LRCLIB, via `LyricsService`/`ILyricsProvider`, para busca de letras
+-   Service worker próprio, sem biblioteca de PWA (seção 16)
 
 ## 3. Visão geral da arquitetura
 
@@ -145,7 +149,10 @@ persistência.
 
 ### 5.5 `lib/`
 
-Código técnico compartilhado que não pertença claramente a uma feature.
+Código técnico compartilhado que não pertença claramente a uma feature:
+`rate-limit.ts` (limitador por janela fixa no Postgres), `email.ts`,
+`whatsapp.ts`, `request-ip.ts`, `date-utils.ts`, `lyrics/` (provedores de
+letras) e `offline/` (snapshots e cache de PDFs, seção 16).
 
 ## 6. Modelo de domínio inicial
 
@@ -185,13 +192,19 @@ Dados principais:
 -   `title`
 -   `artist`
 -   `lyrics`
+-   `chords`
 -   `originalKey`
 -   `preferredKey`
--   `skillLevel`
--   `genre`
+-   `studying` (boolean; substitui o antigo `skillLevel`)
+-   `genres` (lista; a coluna `genre` permanece por compatibilidade)
 -   `note`
--   `sheetMusicFile`
+-   `sheetMusicFileId` (referência a `sheet_music_files`; a coluna
+    `sheet_music_file` é legada e não é mais usada)
 -   `spotifyLink`
+
+Tabela `customer_musics`. Há um índice único por
+`(customer_id, lower(title), lower(artist))`: não existem músicas
+duplicadas no mesmo acervo.
 
 ### 6.4 Concert
 
@@ -208,6 +221,8 @@ Dados principais:
 -   `agreedFee`
 -   `travelCost`
 -   `paymentStatus`
+-   `shareToken` e `isShareEnabled` (link público do setlist)
+-   `originalConcertId` (rastreia a origem de uma cópia)
 
 Cada `Concert` possui exatamente um setlist lógico.
 
@@ -229,15 +244,26 @@ SetlistItem
 Music
 ```
 
-`SetlistItem` deverá possuir pelo menos:
+**Implementado como cópia (copy-on-add):** o item do setlist é a própria
+linha da tabela `setlist_music`, criada copiando uma linha de
+`customer_musics` no momento em que a música é adicionada. Assim, editar
+o acervo não altera apresentações já montadas e vice-versa.
 
--   `id`
--   `concertId`
--   `musicId`
--   `position`
+`setlist_music` possui: `id`, `concertId`, `sourceCustomerMusicId`
+(apenas rastreabilidade, `ON DELETE SET NULL`), `position`, `note`, os
+mesmos campos de conteúdo da música (`title`, `artist`, `lyrics`,
+`chords`, tons, `studying`, `genres`, `spotifyLink`,
+`sheetMusicFileId`) e `isConcluded` (marcação "concluída", válida apenas
+para aquela apresentação). Há índice em `(concertId, position)`.
 
-Isso permite ordenar e reorganizar músicas, localizar a próxima música e
-reutilizar uma `Music` em diferentes `Concerts`.
+A migração `0014_setlist_music_unique_song.sql` (uma música por
+apresentação, por título + artista normalizados) está escrita, mas **ainda
+não foi registrada no `_journal.json` nem aplicada**; só deve ser aplicada
+depois de remover as duplicatas existentes. A regra equivalente na
+aplicação usa `features/concert/utils/song-key.ts`.
+
+As cópias de uma mesma partitura compartilham a mesma linha em
+`sheet_music_files`.
 
 ### 6.6 Contractor
 
@@ -334,12 +360,30 @@ Consultas e alterações deverão respeitar o proprietário do recurso.
 Não confiar em `customerId` enviado pelo navegador como prova de
 propriedade.
 
-```{=html}
-<!-- DECISÃO PENDENTE:
-Definir a solução de autenticação antes da implementação.
-Não adicionar biblioteca de autenticação sem aprovação.
--->
-```
+**Decisão (autenticação):** autenticação própria, sem biblioteca de
+autenticação.
+
+-   Senhas com `bcryptjs` (custo 12).
+-   Sessão em JWT HS256 assinado com `jose`, guardado no cookie
+    `repp_session` por 30 dias. O segredo vem de `AUTH_SECRET`.
+-   `middleware.ts` redireciona para `/login` qualquer rota não pública
+    sem sessão válida, e redireciona usuários autenticados que abrem
+    `/login` ou `/register` para `/`. Rotas públicas (`PUBLIC_PATHS`):
+    `/login`, `/register`, `/s` (setlist compartilhado),
+    `/forgot-password`, `/reset-password`, `/offline` e `/share-target`.
+    Arquivos (caminhos com `.`), `/_next` e `/api` não passam pelo gate;
+    as rotas de `/api` fazem a própria verificação quando necessário.
+-   Server Actions obtêm o usuário com `requireAuthCustomerId()` e nunca
+    aceitam `customerId` do cliente.
+-   Recuperação de senha por e-mail (Resend), com token em
+    `password_reset_tokens`, resposta genérica para não revelar se o
+    e-mail existe, e limitação de tentativas por `consumeRateLimit`
+    (tabela `rate_limits`, funciona entre instâncias serverless).
+-   Fora de produção, sem `RESEND_API_KEY`/`EMAIL_FROM`, o e-mail é
+    escrito no console; em produção, a falta de configuração é erro.
+
+Pendente: o Next 16 marca a convenção `middleware` como obsoleta em favor
+de `proxy`; migrar quando oportuno.
 ## 11. Duplicação de Concert
 
 A duplicação deverá ser um caso de uso explícito:
@@ -392,6 +436,13 @@ o próprio "version" (substituir o PDF cria um novo id), não há query de vers�
 Acesso público por id não adivinhável. Arquivos órfãos (não referenciados e com mais
 de 36 h) são removidos pelo cron `/api/cron/cleanup-sheet-music`, protegido por
 `CRON_SECRET`.
+
+Essa mesma rota, por ser imutável e identificada por id, é a base do
+cache offline (seção 16). PDFs recebidos pelo Share Target entram pelo
+mesmo serviço de upload (`uploadSheetMusicFile`).
+
+Pendente: as colunas legadas `sheet_music_file` (em `customer_musics` e
+`setlist_music`) podem ser removidas em uma migração futura.
 ## 14. Geração de contratos
 
 A geração deverá separar:
@@ -430,33 +481,169 @@ Prioridades:
 -   listas legíveis;
 -   navegação simples;
 -   letras adequadas para leitura durante apresentações;
--   responsividade para telas maiores.
+-   responsividade para telas maiores;
+-   respeito às áreas seguras de aparelhos com notch (seção 16.10).
 
-## 16. Preparação para PWA
+## 16. PWA e funcionamento offline
 
-PWA não será requisito de implementação do MVP inicial.
+O REPP é uma PWA instalável que usa o mesmo código e a mesma implantação
+da versão web. Nenhuma dependência foi adicionada: o service worker é
+escrito à mão (`public/sw.js`, ~140 linhas) e o restante usa APIs do
+navegador e recursos nativos do Next.js.
 
-A arquitetura deverá evitar decisões que dificultem sua introdução
-posterior.
+### 16.1 Arquivos
+
+| Arquivo | Função |
+|---|---|
+| `app/manifest.ts` | Manifest (`name`, `short_name: "REPP"`, `display: standalone`, cores, ícones `any` e `maskable`, `share_target`). |
+| `public/icons/*.png` | Ícones 192, 512, maskable 512 e `apple-touch-icon` 180. Gerados de `public/logo.svg` por `scripts/generate-pwa-icons.mjs` (usa o `sharp` que já acompanha o Next). Os PNGs são versionados. |
+| `public/sw.js` | Service worker. |
+| `app/offline/page.tsx` | Página estática de fallback, sem depender de JS. |
+| `app/share-target/route.ts` | Recebe PDFs compartilhados (ver 16.5). |
+| `components/pwa/pwa-provider.tsx` | Registra o worker, avisa de atualização, mostra o banner offline e limpa dados no `/login`. |
+| `components/pwa/install-button.tsx` | Botão "Instalar app" (`beforeinstallprompt` + instruções para iOS). |
+| `lib/offline/snapshot-store.ts` | Armazém chave/valor em IndexedDB (`repp-offline`). |
+| `lib/offline/read-through.ts` | `readThrough(key, fetcher)`: executa uma Server Action de leitura e guarda o último resultado. |
+| `lib/offline/pdf-cache.ts` | Acesso, pela página, ao cache de PDFs que o worker também lê. |
+| `features/concert/components/offline-pdfs-button.tsx` | Botão "Disponibilizar offline". |
+
+`app/layout.tsx` declara `appleWebApp` (capable, título, status bar
+`black-translucent`), a meta `apple-mobile-web-app-capable` (o Next emite
+apenas a versão nova, `mobile-web-app-capable`), `apple-touch-icon` e
+`viewportFit: "cover"`.
+
+### 16.2 Por que existem dois mecanismos de cache
+
+As telas obtêm dados por **Server Actions**, que são requisições POST e
+não podem ser armazenadas por um service worker. Por isso:
 
 ``` text
-Web mobile-first
-       |
-       v
-Manifest + instalação
-       |
-       v
-Service Worker
-       |
-       v
-cache selecionado
-       |
-       v
-funcionalidades offline
+Casca da aplicação, JS/CSS, ícones, PDFs   -> service worker (Cache API)
+Dados (músicas, projetos, shows, setlists) -> snapshots em IndexedDB, escritos pela página
 ```
 
-Setlists e letras são candidatos prioritários para suporte offline
-futuro.
+O worker nunca intercepta Server Actions, `/api/*` (exceto partituras) nem
+rotas de autenticação.
+
+### 16.3 Service worker
+
+Registrado como `/sw.js?v=<BUILD_ID>` com `updateViaCache: "none"`. Só é
+registrado em produção, para não esconder alterações durante o
+desenvolvimento.
+
+| Requisição | Estratégia |
+|---|---|
+| `/_next/static/*`, `/icons/*` | cache-first no cache `repp-shell-<versão>` (arquivos com hash no nome). |
+| `/api/sheet-music/<uuid>` | cache-first no cache `repp-pdfs`; só guarda respostas 200 com `Content-Type: application/pdf`; limite de 150 arquivos (descarta os mais antigos). |
+| Navegação (`mode: navigate`) | network-first. A última resposta bem-sucedida de `/` (sem redirecionamento) é guardada e usada se não houver rede; senão serve `/offline`. |
+| Demais | não tratadas. |
+
+Como o id do PDF muda quando o arquivo é substituído, o cache de PDFs não
+precisa de versão e não é apagado a cada deploy. Cabeçalhos `Range` são
+ignorados: a entrada em cache é o arquivo inteiro.
+
+Recursos carregados antes de o worker assumir o controle (primeira
+visita) não estariam no cache; por isso a página envia ao worker, após o
+registro, a lista de `/_next/static/*` já carregados (`CACHE_URLS`).
+
+### 16.4 Versionamento e atualização
+
+`next.config.ts` calcula um único id por deploy
+(`VERCEL_GIT_COMMIT_SHA`, ou `local-<timestamp>`), usado como
+`generateBuildId` e exposto como `NEXT_PUBLIC_BUILD_ID`. A URL do worker
+muda a cada deploy, então o navegador instala o novo worker; no
+`activate`, todos os caches exceto o atual e o de PDFs são apagados.
+
+Na primeira instalação o worker ativa imediatamente. Em atualizações, ele
+fica em espera e a interface mostra "Nova versão disponível — Atualizar";
+ao confirmar, a página envia `SKIP_WAITING` e recarrega no
+`controllerchange`. `/sw.js` é servido com
+`Cache-Control: no-cache, no-store, must-revalidate`.
+
+### 16.5 Snapshots de dados (somente leitura)
+
+`readThrough` envolve as Server Actions de leitura: em caso de sucesso,
+grava o resultado no IndexedDB (Dates são preservadas pelo structured
+clone); se o navegador está offline ou a chamada falha por rede, devolve o
+último snapshot. Erros do servidor (validação, autenticação) não são
+mascarados. Sem snapshot, devolve o erro "Sem conexão e nenhum dado salvo
+neste aparelho."
+
+Chaves usadas: `musics:<filtros>`, `projects`,
+`project-concerts:<projectId>`, `concert:<concertId>`. Consequência:
+listas filtradas só funcionam offline para filtros já usados; a lista sem
+filtros sempre funciona.
+
+Escritas (criar, editar, reordenar etc.) não são enfileiradas: exigem
+conexão.
+
+### 16.6 "Disponibilizar offline"
+
+Na página da apresentação, o botão baixa (via `fetch` + `Cache.put` no
+cache `repp-pdfs`) as partituras do setlist que ainda não estão em cache,
+mostra progresso e a contagem `X/Y`, e informa falhas parciais. A mesma
+rota `/api/sheet-music/<id>` alimenta o worker e o botão.
+
+### 16.7 Privacidade em aparelhos compartilhados
+
+Chegar à página `/login` significa que não há usuário autenticado. Nessa
+hora o `PwaProvider` apaga o IndexedDB e envia `CLEAR_USER_DATA` ao worker,
+que remove o cache de PDFs e a cópia de `/` (que contém o nome artístico).
+Não há ação de logout no cliente a ser interceptada: o logout é uma Server
+Action com `redirect("/login")`.
+
+### 16.8 Web Share Target
+
+O manifest declara `share_target` (POST, `multipart/form-data`, campo
+`file`, `application/pdf`/`.pdf`) apontando para `POST /share-target`.
+
+O handler: (1) exige sessão; sem ela, responde 303 para `/login`; (2)
+valida e grava o arquivo com `uploadSheetMusicFile` (mesmas regras do
+upload normal: 4 MB, tipo e assinatura `%PDF`); (3) responde 303 para
+`/?sharedPdf=<id>&sharedName=<nome>`, ou `/?shareError=<mensagem>`. Sempre
+303, para o navegador seguir com GET.
+
+`MusicView` lê esses parâmetros na montagem, limpa a URL e abre o
+formulário "Nova música" com o PDF anexado (`MusicForm` recebe a prop
+`sharedPdf`; o título é sugerido pelo nome do arquivo). Se o usuário
+abandonar o formulário, o arquivo não referenciado é removido pelo cron de
+órfãos (seção 13).
+
+`/share-target` e `/offline` estão em `PUBLIC_PATHS` do middleware, porque
+o POST não pode passar por um redirecionamento 307 para `/login`; o
+próprio handler cuida da autenticação.
+
+O Share Target só funciona com o app instalado em navegadores que o
+suportam (Android/Chromium). Não existe no iOS/Safari.
+
+### 16.9 Instalação
+
+`InstallButton` aparece no cabeçalho só quando o navegador disparou
+`beforeinstallprompt` ou o aparelho é iOS (onde mostra instruções
+manuais), e nunca em modo `standalone`. Durante o SSR assume "já
+instalado", para não haver flash em usuários desktop.
+
+### 16.10 Áreas seguras e viewport
+
+`viewportFit: "cover"` e `env(safe-area-inset-*)` aplicados ao cabeçalho
+(`pt-[env(safe-area-inset-top)]`), à barra de abas fixa
+(`top-[calc(3.5rem+env(safe-area-inset-top))]`), ao `body` (laterais e
+base), ao banner offline e ao aviso de atualização. `maximumScale: 1` foi
+removido do viewport para não bloquear o zoom (acessibilidade).
+
+Pendente: modais e o modo de apresentação em tela cheia ainda não aplicam
+as áreas seguras.
+
+### 16.11 Limitações conhecidas
+
+-   Modo offline somente leitura.
+-   O HTML de `/` guardado só funciona offline se o aparelho já abriu o
+    REPP online com o worker ativo; chunks carregados dinamicamente só
+    ficam disponíveis depois de usados uma vez online.
+-   Se o cookie de sessão não for enviado no POST do Share Target, o
+    compartilhamento cai no `/login` (a validar em aparelho real).
+-   O limite de 4 MB por PDF e o de ~4,5 MB de corpo da Vercel valem
+    também para PDFs compartilhados.
 
 ## 17. Estratégia de desenvolvimento
 
@@ -508,14 +695,20 @@ abstrações desnecessárias.
 Antes ou durante a implementação das respectivas features, deverão ser
 definidos:
 
--   solução de autenticação;
--   estratégia de armazenamento de partituras e PDFs;
--   valores definitivos de `skillLevel`;
--   valores definitivos de `genre`;
+Decididas (ver seções indicadas): autenticação (10), armazenamento de
+partituras (13), `skillLevel` substituído por `studying`, `genres` como
+lista, músicas duplicadas no acervo (índice único, 6.3) e cache/offline
+(16).
+
+Ainda em aberto:
+
+-   aplicar a migração 0014 (unicidade da música por apresentação) após
+    limpar duplicatas;
 -   valores definitivos de `paymentStatus`;
--   regra para músicas duplicadas no acervo;
--   possibilidade de repetir uma `Music` no mesmo setlist;
 -   campos copiados ao duplicar um `Concert`;
--   estratégia de geração de PDF;
--   detalhes do template de contrato;
--   estratégia futura de cache/offline para PWA.
+-   estratégia de geração de PDF de contratos e detalhes do template;
+-   ícone definitivo do app (hoje reaproveita `logo.svg`);
+-   suporte a escrita offline com sincronização, se for necessário;
+-   áreas seguras em modais e no modo de apresentação;
+-   migração de `middleware` para `proxy`;
+-   remoção das colunas legadas `sheet_music_file`.

@@ -10,7 +10,8 @@ function getAuthSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-const PUBLIC_PATHS = ["/login", "/register", "/s", "/forgot-password", "/reset-password"];
+// /share-target handles its own auth: a POST must not be bounced through a 307 to /login.
+const PUBLIC_PATHS = ["/login", "/register", "/s", "/forgot-password", "/reset-password", "/offline", "/share-target"];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

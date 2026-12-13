@@ -35,6 +35,10 @@ export async function sendEmail({ to, subject, html, text }: SendEmailInput): Pr
   });
 
   if (!response.ok) {
-    throw new Error(`Falha ao enviar e-mail (HTTP ${response.status}).`);
+    // Resend explains rejections in the body (e.g. unverified domain, restricted key).
+    const detail = await response.text().catch(() => "");
+    throw new Error(
+      `Falha ao enviar e-mail (HTTP ${response.status}): ${detail.slice(0, 500)}`
+    );
   }
 }

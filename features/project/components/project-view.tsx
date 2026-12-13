@@ -16,6 +16,7 @@ import {
   listConcertsByProjectAction,
   updateConcertAction,
 } from "@/features/concert/actions/concert-actions";
+import { readThrough } from "@/lib/offline/read-through";
 import { ProjectList } from "./project-list";
 import { ProjectForm } from "./project-form";
 import { ConcertForm } from "@/features/concert/components/concert-form";
@@ -57,7 +58,9 @@ export function ProjectView() {
   } | null>(null);
 
   const loadConcertsForProject = useCallback(async (projectId: string) => {
-    const res = await listConcertsByProjectAction(projectId);
+    const res = await readThrough(`project-concerts:${projectId}`, () =>
+      listConcertsByProjectAction(projectId)
+    );
     if (res.success) {
       setProjectConcertsMap((prev) => ({
         ...prev,
@@ -67,7 +70,7 @@ export function ProjectView() {
   }, []);
 
   const refreshProjects = useCallback(async () => {
-    const res = await listProjectsAction();
+    const res = await readThrough("projects", () => listProjectsAction());
     if (res.success) {
       setProjects(res.data);
       setExpandedIds((prev) => {
@@ -85,7 +88,7 @@ export function ProjectView() {
 
     async function load() {
       setIsLoading(true);
-      const res = await listProjectsAction();
+      const res = await readThrough("projects", () => listProjectsAction());
       if (!isCancelled) {
         if (res.success) {
           setProjects(res.data);
