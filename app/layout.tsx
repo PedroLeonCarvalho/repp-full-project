@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { PwaProvider } from "@/components/pwa/pwa-provider";
+import { SheetMusicViewerProvider } from "@/components/pdf/sheet-music-viewer";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -52,7 +53,8 @@ export default function RootLayout({
       lang="pt-BR"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
-      <body className="min-h-full flex flex-col bg-zinc-950 text-zinc-100">{children}
+      <body className="min-h-full flex flex-col bg-zinc-950 text-zinc-100">
+        <SheetMusicViewerProvider>{children}</SheetMusicViewerProvider>
         <PwaProvider />
       </body>
     </html>

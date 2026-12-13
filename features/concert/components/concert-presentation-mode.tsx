@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSheetMusicViewer } from "@/components/pdf/sheet-music-viewer";
 import type { SetlistItem } from "../types";
 import { LyricsViewer } from "./lyrics-viewer";
 import { CifraClubSearchButton } from "@/features/music/components/cifraclub-search-button";
@@ -45,6 +46,7 @@ export function ConcertPresentationMode({
   onRemoveFromSetlist,
   existingSongKeys,
 }: ConcertPresentationModeProps) {
+  const { openSheetMusic } = useSheetMusicViewer();
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [editingMusic, setEditingMusic] = useState<Music | null>(null);
@@ -231,16 +233,15 @@ export function ConcertPresentationMode({
       <div className="fixed top-3 right-3 z-30 flex items-center gap-2 flex-wrap justify-end">
         {/* PDF Sheet Music Link if available */}
         {music.sheetMusicFile && (
-          <a
-            href={music.sheetMusicFile}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => openSheetMusic(music.sheetMusicFile!, music.title)}
             className="flex items-center gap-1 rounded-full bg-zinc-900/90 border border-zinc-700/70 px-3 py-1 text-xs font-bold text-emerald-400 hover:text-emerald-300 hover:bg-zinc-800 transition-colors shadow-lg cursor-pointer"
-            title="Abrir partitura em PDF em uma nova aba"
+            title="Abrir partitura em PDF"
           >
             <span>📄</span>
             <span className="hidden sm:inline">PDF</span>
-          </a>
+          </button>
         )}
 
         <CifraClubSearchButton

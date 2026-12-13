@@ -3,6 +3,7 @@
 import { CifraClubSearchButton } from "@/features/music/components/cifraclub-search-button";
 import { SpotifySearchButton } from "@/features/music/components/spotify-search-button";
 import { useEffect, useRef, useState } from "react";
+import { useSheetMusicViewer } from "@/components/pdf/sheet-music-viewer";
 import { readThrough } from "@/lib/offline/read-through";
 import type { ConcertWithSetlist, SetlistItem } from "../types";
 import {
@@ -33,6 +34,7 @@ export function ConcertLiveSetlist({
   concertId,
   onClose,
 }: ConcertLiveSetlistProps) {
+  const { openSheetMusic } = useSheetMusicViewer();
   const [concert, setConcert] = useState<ConcertWithSetlist | null>(null);
   const [allMusics, setAllMusics] = useState<Music[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -1139,19 +1141,18 @@ export function ConcertLiveSetlist({
                                 <span>{hasLyrics ? "Letra" : "Sem letra"}</span>
                               </button>
                               {music.sheetMusicFile && (
-                                <a
-                                  href={music.sheetMusicFile}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                <button
+                                  type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setActiveMenuItemId(null);
+                                    openSheetMusic(music.sheetMusicFile!, music.title);
                                   }}
                                   className="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-semibold text-emerald-400 hover:bg-zinc-700/70 rounded-xl transition-colors text-left cursor-pointer"
                                 >
                                   <span className="text-sm">📄</span>
                                   <span>Ver PDF</span>
-                                </a>
+                                </button>
                               )}
                               <div className="px-1 py-0.5">
                                 <CifraClubSearchButton
