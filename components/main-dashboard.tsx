@@ -14,7 +14,7 @@ export function MainDashboard() {
   return (
     <div className="flex flex-col">
       {/* Sub-Navigation Tabs Bar */}
-      <div className="border-b border-zinc-800/80 bg-zinc-950/60 sticky top-14 z-30 backdrop-blur-md">
+      <div className="border-b border-zinc-800/80 bg-zinc-950/60 sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-30 backdrop-blur-md">
         <div className="max-w-4xl mx-auto px-4 flex items-center gap-1.5 sm:gap-2 py-2 overflow-x-auto no-scrollbar">
           <button
             type="button"

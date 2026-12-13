@@ -10,7 +10,8 @@ import {
 } from "../actions/music-actions";
 import { MusicFilters } from "./music-filters";
 import { MusicList } from "./music-list";
-import { MusicForm } from "./music-form";
+import { MusicForm, type SharedPdf } from "./music-form";
+import { readThrough } from "@/lib/offline/read-through";
 import { MusicDetail } from "./music-detail";
 import { SelectConcertModal } from "@/features/concert/components/select-concert-modal";
 import { ConcertForm } from "@/features/concert/components/concert-form";
@@ -33,8 +34,31 @@ export function MusicView() {
     text: string;
   } | null>(null);
 
+  const [sharedPdf, setSharedPdf] = useState<SharedPdf | null>(null);
+
+  // A PDF shared from another app arrives as /?sharedPdf=<id>&sharedName=<name>
+  // (see app/share-target/route.ts). Open the new-song form with it attached.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fileId = params.get("sharedPdf");
+    const shareError = params.get("shareError");
+    if (!fileId && !shareError) return;
+
+    window.history.replaceState(null, "", window.location.pathname);
+    // Deferred: syncing state from the URL (an external system) must not run inside the effect body.
+    queueMicrotask(() => {
+      if (fileId) {
+        setSharedPdf({ fileId, fileName: params.get("sharedName") ?? "Partitura.pdf" });
+        setEditingMusic(null);
+        setIsFormOpen(true);
+      } else if (shareError) {
+        setFeedbackMessage({ type: "error", text: shareError });
+      }
+    });
+  }, []);
+
   const refreshMusics = useCallback(async () => {
-    const res = await listMusicsAction(filters);
+    const res = await readThrough(`musics:${JSON.stringify(filters)}`, () => listMusicsAction(filters));
     if (res.success) {
       setMusics(res.data);
     } else {
@@ -47,7 +71,9 @@ export function MusicView() {
 
     async function load() {
       setIsLoading(true);
-      const res = await listMusicsAction(filters);
+      const res = await readThrough(`musics:${JSON.stringify(filters)}`, () =>
+        listMusicsAction(filters)
+      );
       if (!isCancelled) {
         if (res.success) {
           setMusics(res.data);
@@ -164,6 +190,7 @@ export function MusicView() {
   };
 
   const openCreateModal = () => {
+    setSharedPdf(null);
     setEditingMusic(null);
     setIsFormOpen(true);
   };
@@ -261,9 +288,11 @@ export function MusicView() {
       <MusicForm
         isOpen={isFormOpen}
         initialData={editingMusic}
+        sharedPdf={sharedPdf}
         onClose={() => {
           setIsFormOpen(false);
           setEditingMusic(null);
+          setSharedPdf(null);
         }}
         onSubmit={handleCreateOrUpdate}
       />

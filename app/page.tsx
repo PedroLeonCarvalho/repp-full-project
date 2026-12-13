@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { getAuthenticatedCustomer } from "@/features/auth/services/auth-service";
 import { logoutAction } from "@/features/auth/actions/auth-actions";
+import { InstallButton } from "@/components/pwa/install-button";
 import { MainDashboard } from "@/components/main-dashboard";
 
 export default async function Home() {
@@ -9,7 +10,7 @@ export default async function Home() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans selection:bg-emerald-500 selection:text-zinc-950">
       {/* Top Navigation / Brand */}
-      <header className="sticky top-0 z-40 border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-lg">
+      <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)] border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-lg">
         <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="relative flex h-8 w-8 items-center justify-center rounded-xl overflow-hidden shadow-sm border border-zinc-700/60 bg-zinc-900">
@@ -33,6 +34,7 @@ export default async function Home() {
                 Olá, <strong className="text-emerald-400">{customer.stageName}</strong>
               </span>
             )}
+            <InstallButton />
             <form action={logoutAction}>
               <button
                 type="submit"

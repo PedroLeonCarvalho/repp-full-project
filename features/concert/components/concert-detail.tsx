@@ -15,6 +15,8 @@ import { AddToSetlistModal } from "./add-to-setlist-modal";
 import { ConcertPresentationMode } from "./concert-presentation-mode";
 import { ConcertMusiciansSection } from "@/features/musician/components/concert-musicians-section";
 import { ContractModal } from "@/features/contract/components/contract-modal";
+import { OfflinePdfsButton } from "./offline-pdfs-button";
+import { readThrough } from "@/lib/offline/read-through";
 import { ShareSetlistModal } from "./share-setlist-modal";
 import { formatConcertDate } from "@/lib/date-utils";
 import type { Music } from "@/features/music/types";
@@ -55,7 +57,7 @@ export function ConcertDetail({
   const [, startTransition] = useTransition();
 
   const refreshConcert = useCallback(async () => {
-    const res = await getConcertByIdAction(concertId);
+    const res = await readThrough(`concert:${concertId}`, () => getConcertByIdAction(concertId));
     if (res.success && res.data) {
       setConcert(res.data);
     }
@@ -66,8 +68,8 @@ export function ConcertDetail({
 
     async function load() {
       const [res, stageName] = await Promise.all([
-        getConcertByIdAction(concertId),
-        getCustomerStageNameAction(),
+        readThrough(`concert:${concertId}`, () => getConcertByIdAction(concertId)),
+        getCustomerStageNameAction().catch(() => null),
       ]);
 
       if (!isCancelled) {
@@ -234,6 +236,7 @@ export function ConcertDetail({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <OfflinePdfsButton pdfUrls={concert.setlist.map((item) => item.music?.sheetMusicFile)} />
               <button
                 type="button"
                 onClick={() => setIsShareModalOpen(true)}

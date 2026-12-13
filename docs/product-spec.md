@@ -70,7 +70,12 @@ O MVP deverá permitir:
 -   registro da situação do pagamento do cachê;
 -   geração de contrato a partir das informações da apresentação;
 -   visualização e edição do contrato;
--   geração do contrato em PDF.
+-   geração do contrato em PDF;
+-   recuperação de senha por e-mail;
+-   anexo de partitura em PDF às músicas;
+-   compartilhamento do setlist por link público somente leitura;
+-   instalação como aplicativo (PWA) e consulta offline de repertório,
+    setlists e partituras já visualizados ou baixados.
 
 ### 4.1 Evolução pós-MVP
 
@@ -97,7 +102,10 @@ O usuário poderá:
 -   criar uma conta;
 -   realizar login;
 -   acessar seus próprios dados e projetos;
--   editar seus dados pessoais e artísticos.
+-   editar seus dados pessoais e artísticos;
+-   recuperar a senha: informar o e-mail, receber um link de redefinição
+    e definir uma nova senha. A resposta ao pedido é sempre a mesma,
+    exista ou não uma conta com o e-mail informado.
 
 ### 5.2 Gerenciamento de projetos artísticos
 
@@ -131,7 +139,13 @@ O usuário poderá:
 -   associar uma música a um ou mais projetos;
 -   adicionar uma música a uma apresentação;
 -   selecionar várias músicas e adicioná-las a uma apresentação;
--   pesquisar e filtrar músicas.
+-   pesquisar e filtrar músicas;
+-   buscar a letra de uma música em um serviço externo (LRCLIB) ao
+    cadastrá-la;
+-   anexar uma partitura em PDF (até 4 MB), trocá-la ou removê-la e
+    abri-la pela própria música;
+-   marcar uma música como "em estudo";
+-   abrir buscas externas a partir da música (Cifra Club, Spotify).
 
 ### 5.4 Filtros de músicas
 
@@ -298,6 +312,36 @@ O usuário poderá:
 -   gerar uma versão em PDF;
 -   baixar o PDF.
 
+### 5.12 Compartilhamento de setlist
+
+O usuário poderá gerar um link público de uma apresentação para enviar
+aos músicos da banda, que o abrem sem fazer login.
+
+-   O link é somente leitura e pode ser desativado a qualquer momento.
+-   Exibe título, projeto, data, local, observações e o setlist (título,
+    artista, tom, anotações e letra).
+-   Nunca exibe cachê, custo de deslocamento, dados do contratante ou
+    identificadores internos do usuário.
+
+### 5.13 Instalação e uso offline (PWA)
+
+O usuário poderá:
+
+-   instalar o REPP na tela inicial do celular ou do computador e abri-lo
+    em janela própria, sem a barra do navegador;
+-   consultar offline o que já visualizou: lista de músicas, projetos,
+    apresentações e setlists;
+-   baixar todas as partituras de um setlist com "Disponibilizar
+    offline" e acompanhar quantas já estão no aparelho;
+-   enviar uma partitura em PDF diretamente de outro aplicativo pela
+    ação Compartilhar do sistema (ver fluxo 9.9);
+-   ser avisado quando houver uma nova versão e escolher quando
+    atualizar.
+
+Fora do escopo desta versão: criar ou editar dados offline com
+sincronização posterior, notificações push e publicação em lojas de
+aplicativos.
+
 ## 6. Entidades principais
 
 ### 6.1 Customer
@@ -350,19 +394,21 @@ Campos iniciais:
 -   `title`
 -   `artist`
 -   `lyrics`
+-   `chords`
 -   `originalKey`
 -   `preferredKey`
--   `skillLevel`
--   `genre`
+-   `studying`
+-   `genres`
 -   `note`
--   `sheetMusicFile`
+-   `sheetMusicFile` (URL pública derivada de `sheetMusicFileId`)
 -   `spotifyLink`
 -   `projects: List<Project>`
 
-`skillLevel` representa o nível de domínio do usuário sobre a música,
-podendo também identificar músicas que ainda estão em estudo.
+`studying` indica que a música ainda está em estudo; quando falso, a
+música é considerada dominada. Substitui o antigo `skillLevel`.
 
-`genre` deverá representar gêneros como:
+`genres` é uma lista, pois uma música pode pertencer a mais de um
+gênero. Os valores aceitos são definidos pelo sistema, por exemplo:
 
 -   Rock;
 -   MPB;
@@ -463,7 +509,13 @@ em vez de definir antecipadamente sua implementação como List<Music>.
 
 -   Toda música deverá pertencer ao acervo de um usuário.
 -   O título e o artista/intérprete identificam conjuntamente uma música
-    dentro do acervo do usuário.
+    dentro do acervo do usuário, sem diferenciar maiúsculas de
+    minúsculas. Não é possível cadastrar duas músicas iguais no mesmo
+    acervo.
+-   Ao adicionar uma música a um setlist, o sistema cria uma cópia dela
+    para aquela apresentação. Editar a música no acervo não altera
+    setlists já montados, e editar a cópia no setlist não altera o
+    acervo.
 -   Uma música poderá pertencer a múltiplos projetos.
 -   Uma música poderá participar de múltiplas apresentações.
 -   O nível de domínio deverá utilizar somente os valores definidos pelo
@@ -721,20 +773,55 @@ Apresentação → Configurações → Gerar contrato → preencher modelo com
 dados da apresentação → visualizar contrato → editar se necessário →
 gerar PDF → baixar documento.
 
+### 9.9 Receber uma partitura de outro aplicativo
+
+Em outro aplicativo (por exemplo, iReal Pro) → Compartilhar → REPP →
+PDF validado e armazenado → formulário "Nova música" aberto com o PDF
+anexado e o título sugerido pelo nome do arquivo → completar e salvar.
+Se o usuário não estiver autenticado, é levado ao login e deve
+compartilhar o arquivo novamente. Disponível quando o REPP está
+instalado no aparelho (Android/Chromium).
+
+### 9.10 Preparar-se para tocar sem internet
+
+Abrir o REPP com conexão (para o aparelho guardar a aplicação e os
+dados) → abrir a apresentação → "Disponibilizar offline" → aguardar o
+download das partituras do setlist → no local, abrir o REPP sem conexão
+e consultar o setlist, as letras e as partituras baixadas.
+
+### 9.11 Instalar o aplicativo
+
+Botão "Instalar app" no cabeçalho (exibido apenas quando o navegador
+permite a instalação) → confirmar. No iPhone/iPad, o botão mostra as
+instruções "Compartilhar → Adicionar à Tela de Início". O botão não é
+exibido a quem usa o REPP no navegador sem condições de instalar, nem
+depois da instalação.
+
 ## 10. Requisitos não funcionais
 
 -   A aplicação deverá utilizar abordagem mobile-first.
--   A primeira versão será uma aplicação web acessada através do
-    navegador.
+-   A aplicação é uma web app que também pode ser instalada como PWA,
+    com o mesmo código e a mesma implantação. O uso em uma aba normal do
+    navegador desktop continua sendo plenamente suportado.
 -   A interface deverá ser responsiva.
 -   A utilização em smartphones deverá ser priorizada.
 -   A interface utilizada durante apresentações deverá possuir boa
     legibilidade e exigir poucas interações.
 -   A listagem expansível de projetos deverá permanecer simples e
     adequada à navegação por toque e rolagem em smartphones.
--   O projeto deverá permanecer preparado para evolução futura para PWA.
--   Recursos de cache e funcionamento offline poderão ser adicionados
-    posteriormente, especialmente para letras e setlists.
+-   O modo offline é somente leitura: repertório, projetos,
+    apresentações, setlists, letras e partituras já visualizados (ou
+    baixados com "Disponibilizar offline") ficam disponíveis sem
+    conexão. Alterações exigem conexão e falham com aviso quando offline.
+-   Quando offline, a aplicação deve avisar claramente que os dados
+    exibidos são os salvos no aparelho.
+-   Ao sair da conta, os dados salvos para uso offline no aparelho
+    devem ser descartados.
+-   Novas versões da aplicação devem ser aplicadas sem que o usuário
+    fique preso a uma versão antiga; o usuário é avisado e escolhe quando
+    atualizar.
+-   Em aparelhos com área de recorte (notch) ou barra de gestos, o
+    conteúdo não deve ficar sob esses elementos.
 -   A aplicação deverá manter os dados de diferentes usuários isolados.
 -   Credenciais e informações sensíveis não deverão ser expostas no
     frontend.

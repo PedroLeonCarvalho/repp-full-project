@@ -17,8 +17,15 @@ import {
   uploadSheetMusicAction,
 } from "../actions/music-actions";
 
+/** A PDF already uploaded through the Web Share Target, to attach to a new song. */
+export interface SharedPdf {
+  fileId: string;
+  fileName: string;
+}
+
 interface MusicFormProps {
   initialData?: Music | null;
+  sharedPdf?: SharedPdf | null;
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (
@@ -28,6 +35,7 @@ interface MusicFormProps {
 
 export function MusicForm({
   initialData,
+  sharedPdf,
   isOpen,
   onClose,
   onSubmit,
@@ -38,6 +46,7 @@ export function MusicForm({
     <MusicFormModal
       key={initialData?.id ?? "new-music"}
       initialData={initialData}
+      sharedPdf={initialData ? null : sharedPdf}
       onClose={onClose}
       onSubmit={onSubmit}
     />
@@ -46,6 +55,7 @@ export function MusicForm({
 
 interface MusicFormModalProps {
   initialData?: Music | null;
+  sharedPdf?: SharedPdf | null;
   onClose: () => void;
   onSubmit: (
     data: CreateMusicInput | Omit<UpdateMusicInput, "id">
@@ -59,12 +69,12 @@ function formatDuration(seconds?: number | null): string | null {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-function MusicFormModal({ initialData, onClose, onSubmit }: MusicFormModalProps) {
+function MusicFormModal({ initialData, sharedPdf, onClose, onSubmit }: MusicFormModalProps) {
   const isEditing = Boolean(initialData);
 
   // View state: In create mode, start at 'search' unless user chose manual
   const [viewMode, setViewMode] = useState<"search" | "form">(
-    isEditing ? "form" : "search"
+    isEditing || sharedPdf ? "form" : "search"
   );
   const [isManual, setIsManual] = useState<boolean>(false);
 
@@ -94,7 +104,9 @@ function MusicFormModal({ initialData, onClose, onSubmit }: MusicFormModalProps)
   }, []);
 
   // Form fields
-  const [title, setTitle] = useState(initialData?.title || "");
+  const [title, setTitle] = useState(
+    initialData?.title || sharedPdf?.fileName.replace(/\.pdf$/i, "") || ""
+  );
   const [artist, setArtist] = useState(initialData?.artist || "");
   const [lyrics, setLyrics] = useState(initialData?.lyrics || "");
   const [originalKey, setOriginalKey] = useState<MusicalKey | "">(
@@ -118,9 +130,11 @@ function MusicFormModal({ initialData, onClose, onSubmit }: MusicFormModalProps)
     initialData?.spotifyLink || ""
   );
   const [sheetMusicFileId, setSheetMusicFileId] = useState(
-    initialData?.sheetMusicFileId || ""
+    initialData?.sheetMusicFileId || sharedPdf?.fileId || ""
   );
-  const [sheetMusicFileName, setSheetMusicFileName] = useState<string>("");
+  const [sheetMusicFileName, setSheetMusicFileName] = useState<string>(
+    sharedPdf?.fileName ?? ""
+  );
   const [isUploadingPdf, setIsUploadingPdf] = useState(false);
   const [uploadPdfError, setUploadPdfError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
