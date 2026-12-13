@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSheetMusicViewer } from "@/components/pdf/sheet-music-viewer";
 import type { Music } from "../types";
 import { GENRE_LABELS } from "./music-filters";
 import { CifraClubSearchButton } from "./cifraclub-search-button";
@@ -29,6 +30,7 @@ export function MusicList({
   onOpenCreate,
   onAddToConcert,
 }: MusicListProps) {
+  const { openSheetMusic } = useSheetMusicViewer();
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const hasSomeSelected = selectedIds.size > 0;
@@ -344,20 +346,19 @@ export function MusicList({
                               <span>{hasLyrics ? "Letra" : "Sem letra"}</span>
                             </button>
                             {music.sheetMusicFile && (
-                              <a
-                                href={music.sheetMusicFile}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                              <button
+                                type="button"
                                 role="menuitem"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setOpenMenuId(null);
+                                  openSheetMusic(music.sheetMusicFile!, music.title);
                                 }}
                                 className="flex items-center gap-2.5 w-full px-3 py-2 text-xs font-semibold text-emerald-400 hover:bg-zinc-700/70 rounded-xl transition-colors text-left cursor-pointer"
                               >
                                 <span className="text-sm">📄</span>
                                 <span>Ver PDF</span>
-                              </a>
+                              </button>
                             )}
                             <div className="px-1 py-0.5">
                               <CifraClubSearchButton

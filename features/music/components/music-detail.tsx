@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSheetMusicViewer } from "@/components/pdf/sheet-music-viewer";
 import type { Music, MusicalKey } from "../types";
 import { GENRE_LABELS } from "./music-filters";
 import { LyricsViewer } from "@/features/concert/components/lyrics-viewer";
@@ -19,6 +20,7 @@ export function MusicDetail({
   onEdit,
   onDelete,
 }: MusicDetailProps) {
+  const { openSheetMusic } = useSheetMusicViewer();
   const hasLyrics = Boolean(music.lyrics && music.lyrics.trim());
 
   const [preferredKey] = useState<MusicalKey | null>(music.preferredKey ?? null);
@@ -137,16 +139,15 @@ export function MusicDetail({
             </span>
 
             {music.sheetMusicFile && (
-              <a
-                href={music.sheetMusicFile}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => openSheetMusic(music.sheetMusicFile!, music.title)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 hover:border-emerald-500/50 px-2.5 py-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
-                title="Abrir partitura em PDF em uma nova aba"
+                title="Abrir partitura em PDF"
               >
                 <span>📄</span>
-                <span>Partitura (PDF) ↗</span>
-              </a>
+                <span>Partitura (PDF)</span>
+              </button>
             )}
           </div>
 
